@@ -45,6 +45,11 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 47caa66182eb16a45a50702485e50df6
+    m_Address: Assets/Audio/Voices/Hachimi_TokaiTeio.mp3
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 5ccd0f9bab8bb3f4fb5ed1b26e7cefd9
     m_Address: char/daitaku-helios/default/voice
     m_ReadOnly: 0

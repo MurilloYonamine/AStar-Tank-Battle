@@ -25197,9 +25197,9 @@ MonoBehaviour:
       m_SubObjectGUID: 
       m_EditorAssetChanged: 0
     ClassDefinition: {fileID: 11400000, guid: 92fc4f6777e200fe7be0c80a57e775f3, type: 2}
-    VoiceClip: {fileID: 8300000, guid: 25820166241bd96479be5adf2e9e5f5b, type: 3}
+    VoiceClip: {fileID: 8300000, guid: 47caa66182eb16a45a50702485e50df6, type: 3}
     VoiceRef:
-      m_AssetGUID: 25820166241bd96479be5adf2e9e5f5b
+      m_AssetGUID: 47caa66182eb16a45a50702485e50df6
       m_SubObjectName: 
       m_SubObjectType: 
       m_SubObjectGUID: 

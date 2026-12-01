@@ -10,10 +10,10 @@ using Unity.Services.Core;
 using Unity.Services.Leaderboards;
 
 // Autor original: Murillo Gomes Yonamine
-// Modificações anteriores: João Pedro Ribeiro Vivas (armazenamento local em JSON).
+// Modificações anteriores: João Pedro Ribeiro Vivas (armazenamento local em JSON/Adressables).
 // Modificações: Hugo Marcos Santos dos Reis (integração Unity Authentication e Leaderboards).
 // Data desta alteração: 01/12/2026
-// O modo UGS é o padrão. O JSON local legado pode ser ativado no Inspector; ele permanece
+// O modo UGS é o padrão. O JSON pode ser ativado no Inspector; ele permanece
 // somente neste dispositivo e não sincroniza com o leaderboard online.
 
 /// <summary>Gerencia autenticação, pontuações UGS e o modo local legado opcional.</summary>

@@ -73,9 +73,8 @@
  * ChatGPT/Codex também foram usados para planejamento, dúvidas durante o projeto
  * e alguns recursos adicionais: mudanças no Input System, prévias rotativas,
  * contagem regressiva e sincronização de áudio, recuperação de colisões,
- * recálculo de rotas A*, planejamento de pontos de surgimento, classes, ajustes
- * posteriores de HUD, resultados e ranking por tempo e documentação. As
- * contribuições manuais originais permanecem creditadas acima. Não foram usadas
+ * classes, ajustes posteriores de HUD e documentação.
+ * As contribuições manuais originais permanecem creditadas acima. Não foram usadas
  * imagens geradas por IA; os recursos visuais vêm das fontes abaixo.
  *
  * CRÉDITOS E REFERÊNCIAS
