@@ -1,101 +1,45 @@
-// Autor original: Murillo Gomes Yonamine
-// Modificações: João Pedro Ribeiro Vivas
-// Data: 27/09/2026
-
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
+using System.Threading.Tasks;
 using UnityEngine;
+using Unity.Services.Authentication;
+using Unity.Services.Core;
+using Unity.Services.Leaderboards;
 
-/// <summary>
-/// ============================================================================
-/// O QUE MUDOU NESTE ARQUIVO
-/// ============================================================================
-/// ANTES: este script montava formulários e os enviava por HTTP
-///        (UnityWebRequest -> http://localhost/gsd) para o PHP, que falava com o MySQL.
-///
-/// AGORA: este script chama diretamente a classe LocalGameStore (que grava num arquivo
-///        JSON na máquina do jogador). Não existe mais Apache, PHP, MySQL, XAMPP,
-///        URL_BASE, certificado HTTPS nem token trafegando pela rede.
-///
-/// COMO FICOU COMPATÍVEL COM O RESTO DO JOGO
-/// Todos os métodos públicos mantêm o MESMO nome, os MESMOS parâmetros e o MESMO jeito
-/// de responder (callbacks). Por isso AuthMenu, ScoreMenu, ResultRankingPanel,
-/// BattleSessionController, GameManager e MenuManager NÃO precisam ser alterados.
-///
-/// POR QUE AINDA USAMOS COROUTINES (yield return null)?
-/// Com HTTP, a resposta chegava "depois" (assíncrona). As telas foram escritas
-/// assumindo isso (ex.: o AuthMenu liga _loginPending = true ANTES de chamar Login).
-/// Para não quebrar essa suposição, cada operação espera 1 frame antes de responder,
-/// simulando o comportamento assíncrono. Isso também não trava a tela.
-///
-/// ONDE FICAM OS DADOS
-/// Application.persistentDataPath/tank_gamers_local.json
-/// (no Windows: %USERPROFILE%\AppData\LocalLow\NomeDaEmpresa\NomeDoProjeto\).
-/// No Editor e no jogo compilado o caminho é o mesmo, então contas criadas em um
-/// aparecem no outro. Clique com o botão direito neste componente no Inspector
-/// para ver o caminho ou apagar o banco (menus "Mostrar caminho..." e "APAGAR...").
-/// </summary>
-public class DataManager : MonoBehaviour
+// Autor original: Murillo Gomes Yonamine
+// Modificações anteriores: João Pedro Ribeiro Vivas (armazenamento local em JSON).
+// Modificações: Hugo Marcos Santos dos Reis (integração Unity Authentication e Leaderboards).
+// Data desta alteração: 01/12/2026
+// O modo UGS é o padrão. O JSON local legado pode ser ativado no Inspector; ele permanece
+// somente neste dispositivo e não sincroniza com o leaderboard online.
+
+/// <summary>Gerencia autenticação, pontuações UGS e o modo local legado opcional.</summary>
+public sealed class DataManager : MonoBehaviour
 {
-    // Nome do arquivo onde o "banco de dados" é salvo.
-    private const string FILE_NAME = "tank_gamers_local.json";
-
-    // O "servidor" local. Criado sob demanda (ver propriedade Store logo abaixo).
-    private LocalGameStore _store;
-
-    /// <summary>
-    /// Acesso ao banco local. Cria o LocalGameStore na primeira vez que é usado
-    /// ("lazy"), assim não importa a ordem em que os scripts do Unity acordam.
-    /// </summary>
-    private LocalGameStore Store
-    {
-        get
-        {
-            if (_store == null)
-            {
-                string path = Path.Combine(Application.persistentDataPath, FILE_NAME);
-                _store = new LocalGameStore(path);
-            }
-            return _store;
-        }
-    }
-
-    // ------------------------------------------------------------------------
-    // SESSÃO (substitui o token do PHP)
-    // ------------------------------------------------------------------------
-    // Antes: o Unity inventava um token, o PHP o associava ao jogador verificado
-    // e o conferia em toda requisição. Agora a "sessão" é só: "quem está logado agora".
-    // Mantivemos a propriedade Token (e a regra "sem token = sem acesso") para que o
-    // resto do jogo continue funcionando igual: só quem fez login consegue salvar
-    // partida ou ver o ranking.
+    [SerializeField] private string leaderboardId = "UmaTank_Score";
+    [Header("Modo local legado (desativado por padrão)")]
+    [Tooltip("Ative para usar contas e pontuação locais em JSON. Convidados continuam usando UGS.")]
+    [SerializeField] private bool useLocalJsonStore;
+    private const string LocalFileName = "tank_gamers_local.json";
+    private LocalGameStore localStore;
+    private bool localSessionActive;
+    private int localSessionPlayerId;
     public string Token { get; private set; }
 
-    // Id da conta que fez login. 0 = ninguém logado.
-    private int _sessionPlayerId;
-
-    // Contador de logins: se o jogador cancelar ou iniciar outro login, o contador muda
-    // e a resposta do login antigo é descartada (mesma lógica do código original).
-    private int _loginRequestId;
-
-    // ------------------------------------------------------------------------
-    // TIPOS DE RESPOSTA PÚBLICOS (usados pelas telas de ranking)
-    // ------------------------------------------------------------------------
-
-    /// <summary>Uma linha do ranking: posição, jogador e tempo da melhor vitória.</summary>
     [Serializable]
     public class RankingEntry
     {
         public int jogador_id;
+        public string playerId;
         public string jogador_nome;
-        public double duracao_segundos;
+        public double duracao_segundos; // Campo legado, usado no modo JSON antigo.
+        public int score;
         public int posicao;
     }
 
-    /// <summary>
-    /// Resposta completa do ranking: a lista + dados para decidir se houve "novo recorde".
-    /// comparacao_recorde_disponivel = true quando recorde_anterior_segundos é confiável.
-    /// </summary>
     [Serializable]
     public class RankingResponse
     {
@@ -105,249 +49,408 @@ public class DataManager : MonoBehaviour
         public double recorde_anterior_segundos;
     }
 
-    // ========================================================================
-    // RANKING
-    // ========================================================================
+    private Task initializeTask;
+    private int loginRequestId;
+    public string jsonData;
+    public delegate void OnDataLoaded(string jsonData);
+    public static event OnDataLoaded onDataLoaded;
 
-    /// <summary>
-    /// Carrega o Top 10 de menores tempos de vitória (usado pelo menu de ranking).
-    /// Precisa de jogador logado. O resultado chega no callback: (lista, erro).
-    /// Se der certo, erro é null; se falhar, a lista é null e erro traz o motivo.
-    /// </summary>
-    public void LoadRanking(int playerId, Action<RankingEntry[], string> completed)
-    {
-        StartCoroutine(LoadRankingRoutine(playerId, null, (response, error) => completed(response?.ranking, error)));
-    }
+    private void Awake() => DontDestroyOnLoad(gameObject);
 
-    /// <summary>
-    /// Igual ao LoadRanking, mas para a tela de resultado: informando o id da partida que
-    /// acabou de ser salva, também calcula o recorde ANTERIOR (sem contar essa partida),
-    /// permitindo anunciar "NOVO RECORDE!" corretamente.
-    /// </summary>
-    public void LoadMatchRanking(int playerId, string matchId, Action<RankingResponse, string> completed)
+    private LocalGameStore Store
     {
-        StartCoroutine(LoadRankingRoutine(playerId, matchId, completed));
-    }
-
-    private IEnumerator LoadRankingRoutine(int playerId, string matchId, Action<RankingResponse, string> completed)
-    {
-        // Só jogador logado (e que seja o dono da sessão) pode consultar o ranking.
-        if (playerId <= 0 || string.IsNullOrEmpty(Token) || playerId != _sessionPlayerId)
+        get
         {
-            completed(null, "Entre na sua conta para consultar o ranking de vitórias.");
+            if (localStore == null)
+                localStore = new LocalGameStore(Path.Combine(Application.persistentDataPath, LocalFileName));
+            return localStore;
+        }
+    }
+
+    private Task EnsureInitializedAsync()
+    {
+        if (UnityServices.State == ServicesInitializationState.Initialized) return Task.CompletedTask;
+        if (initializeTask == null) initializeTask = UnityServices.InitializeAsync();
+        return initializeTask;
+    }
+
+    /// <summary>
+    /// Entra com usuário e senha. O modo selecionado define se a conta é verificada
+    /// pelo Unity Authentication ou pelo banco JSON local.
+    /// </summary>
+    public void Login(string username, string password, Action<PlayerData, string> completed)
+    {
+        int request = ++loginRequestId;
+        if (useLocalJsonStore)
+        {
+            ClearLocalSession();
+            StartCoroutine(LocalLoginRoutine(username, password, request, completed));
+            return;
+        }
+        ClearLocalSession();
+        _ = LoginAsync(username, password, request, completed);
+    }
+
+    private IEnumerator LocalLoginRoutine(string email, string password, int request,
+        Action<PlayerData, string> completed)
+    {
+        yield return null;
+        if (request != loginRequestId) yield break;
+        LocalGameStore.PlayerRecord account = Store.Authenticate(email, password);
+        if (account == null)
+        {
+            completed?.Invoke(null, "E-mail ou senha incorretos.");
             yield break;
         }
-
-        yield return null; // simula a "espera da resposta" (ver comentário no topo do arquivo)
-
-        // A consulta propriamente dita (o antigo SELECT do MySQL) acontece aqui.
-        RankingEntry[] entries = Store.BuildRanking(matchId, out bool comparison, out double previousRecord);
-
-        completed(new RankingResponse
-        {
-            ranking = entries,
-            error = "",
-            comparacao_recorde_disponivel = comparison,
-            recorde_anterior_segundos = previousRecord
-        }, null);
+        localSessionActive = true;
+        localSessionPlayerId = account.id;
+        Token = Guid.NewGuid().ToString("N");
+        completed?.Invoke(new PlayerData(account.id, account.name, account.email, null, account.pontos,
+            account.created_at, account.updated_at), null);
     }
 
-    // ========================================================================
-    // SALVAR PARTIDA
-    // ========================================================================
+    private async Task LoginAsync(string username, string password, int request, Action<PlayerData, string> completed)
+    {
+        try
+        {
+            await EnsureInitializedAsync();
+            if (AuthenticationService.Instance.IsSignedIn) AuthenticationService.Instance.SignOut();
+            AuthenticationService.Instance.SwitchProfile("account");
+            await AuthenticationService.Instance.SignInWithUsernamePasswordAsync(username, password);
+            if (request != loginRequestId) return;
+            string nickname = await AuthenticationService.Instance.GetPlayerNameAsync();
+            completed?.Invoke(BuildPlayer(nickname), null);
+        }
+        catch (Exception ex)
+        {
+            if (request == loginRequestId) completed?.Invoke(null, FriendlyError(ex));
+        }
+    }
+
+    /// <summary>Entra como convidado anônimo usando Unity Authentication.</summary>
+    public void SignInAsGuest(Action<PlayerData, string> completed)
+    {
+        int request = ++loginRequestId;
+        ClearLocalSession();
+        _ = SignInAsGuestAsync(request, completed);
+    }
+
+    private async Task SignInAsGuestAsync(
+     int request,
+     Action<PlayerData, string> completed)
+    {
+        try
+        {
+            await EnsureInitializedAsync();
+
+            if (AuthenticationService.Instance.IsSignedIn)
+                AuthenticationService.Instance.SignOut();
+
+            AuthenticationService.Instance.SwitchProfile("guest");
+            await AuthenticationService.Instance.SignInAnonymouslyAsync();
+
+            if (request != loginRequestId) return;
+
+            string nickname = await AuthenticationService.Instance.GetPlayerNameAsync();
+            completed?.Invoke(BuildPlayer(nickname), null);
+        }
+        catch (Exception ex)
+        {
+            if (request == loginRequestId)
+                completed?.Invoke(null, FriendlyError(ex));
+        }
+    }
+
+    /// <summary>Cancela uma tentativa pendente e encerra a sessão atual.</summary>
+    public void CancelLogin()
+    {
+        loginRequestId++;
+        ClearLocalSession();
+        if (UnityServices.State == ServicesInitializationState.Initialized &&
+            AuthenticationService.Instance.IsSignedIn)
+            AuthenticationService.Instance.SignOut();
+    }
+
+    /// <summary>Cria uma conta no provedor ativo; no modo local, salva os dados no JSON.</summary>
+    public void SaveData(string nickname, string username, string password, int score,
+        Action<bool, string> completed = null)
+    {
+        if (useLocalJsonStore)
+        {
+            StartCoroutine(RegisterLocalRoutine(nickname, username, password, score, completed));
+            return;
+        }
+        _ = RegisterAsync(nickname, username, password, completed);
+    }
+
+    private IEnumerator RegisterLocalRoutine(string nickname, string email, string password, int score,
+        Action<bool, string> completed)
+    {
+        yield return null;
+        string error = Store.Register(nickname, email, password, score);
+        if (error != null) Debug.LogError(error);
+        completed?.Invoke(error == null, error);
+    }
+
+    private async Task RegisterAsync(string nickname, string username, string password,
+        Action<bool, string> completed)
+    {
+        try
+        {
+            ClearLocalSession();
+            await EnsureInitializedAsync();
+            if (AuthenticationService.Instance.IsSignedIn) AuthenticationService.Instance.SignOut();
+            AuthenticationService.Instance.SwitchProfile("account");
+            await AuthenticationService.Instance.SignUpWithUsernamePasswordAsync(username, password);
+            string safeNickname = RemoveWhitespace(nickname);
+            if (string.IsNullOrWhiteSpace(safeNickname)) safeNickname = "Jogador";
+            if (safeNickname.Length > 50) safeNickname = safeNickname.Substring(0, 50);
+            await AuthenticationService.Instance.UpdatePlayerNameAsync(safeNickname);
+            completed?.Invoke(true, null);
+        }
+        catch (Exception ex)
+        {
+            completed?.Invoke(false, FriendlyError(ex));
+        }
+    }
+
+    private static PlayerData BuildPlayer(string nickname)
+    {
+        // The Unity Player ID is the authoritative identifier; id remains only for legacy APIs.
+        return new PlayerData(0, nickname, "", null, 0, null, null)
+        {
+            playerId = AuthenticationService.Instance.PlayerId
+        };
+    }
 
     /// <summary>
-    /// Salva uma tentativa de partida (vitória, derrota ou empate).
-    /// O BattleSessionController chama isto quando a rodada termina.
-    ///
-    /// Parâmetros:
-    ///   playerId        -> id do jogador logado
-    ///   matchId         -> UUID ÚNICO da tentativa (reenviar o mesmo UUID NÃO duplica a partida)
-    ///   startedUtc/finishedUtc -> início e fim pelo relógio (UTC)
-    ///   durationSeconds -> tempo ATIVO de jogo (sem pausas); é o tempo do ranking
-    ///   outcome         -> "vitoria", "derrota" ou "empate"
-    ///   score           -> campo legado (o jogo manda 0)
-    ///   enemiesKilled   -> inimigos eliminados
-    ///   completed       -> callback (deu certo?, mensagem de erro)
+    /// Salva o resultado da partida. Contas locais gravam o histórico completo no JSON;
+    /// convidados e contas UGS enviam a pontuação ao leaderboard.
     /// </summary>
     public void SaveMatch(int playerId, string matchId, DateTime startedUtc, DateTime finishedUtc,
         double durationSeconds, string outcome, int score, int enemiesKilled, Action<bool, string> completed)
     {
-        StartCoroutine(SaveMatchRoutine(playerId, matchId, startedUtc, finishedUtc,
-            durationSeconds, outcome, score, enemiesKilled, completed));
+        if (localSessionActive)
+        {
+            StartCoroutine(SaveLocalMatchRoutine(playerId, matchId, startedUtc, finishedUtc,
+                durationSeconds, outcome, score, enemiesKilled, completed));
+            return;
+        }
+        _ = SaveScoreAsync(score, completed);
     }
 
-    private IEnumerator SaveMatchRoutine(int playerId, string matchId, DateTime startedUtc, DateTime finishedUtc,
-        double durationSeconds, string outcome, int score, int enemiesKilled, Action<bool, string> completed)
+    private IEnumerator SaveLocalMatchRoutine(int playerId, string matchId, DateTime startedUtc,
+        DateTime finishedUtc, double durationSeconds, string outcome, int score, int enemiesKilled,
+        Action<bool, string> completed)
     {
-        // Sem login válido não salva (mesma regra do token no PHP).
-        if (string.IsNullOrEmpty(Token) || playerId != _sessionPlayerId)
+        if (!IsLocalSession(playerId))
         {
-            completed(false, "Sessão inválida. Entre novamente para salvar a partida.");
+            completed?.Invoke(false, "Sessão local inválida. Entre novamente para salvar a partida.");
             yield break;
         }
-
-        yield return null; // simula a espera da resposta
-
-        // Grava no arquivo. "error" vem null quando tudo deu certo.
+        yield return null;
         string error = Store.SaveMatch(playerId, matchId, startedUtc, finishedUtc, durationSeconds,
             outcome, score, enemiesKilled, out int savedMatchId, out bool alreadySaved);
-
         if (error == null)
         {
-            if (alreadySaved) Debug.Log("Partida " + matchId + " já estava salva; reenvio ignorado (sem duplicar).");
-            completed(true, null);
+            if (alreadySaved) Debug.Log("Partida " + matchId + " já estava salva; reenvio ignorado.");
+            completed?.Invoke(true, null);
         }
         else
         {
-            Debug.LogError("Erro ao salvar partida: " + error);
-            completed(false, error);
+            Debug.LogError("Erro ao salvar partida local: " + error);
+            completed?.Invoke(false, error);
         }
     }
 
-    // ========================================================================
-    // LISTA LEGADA DE JOGADORES
-    // ========================================================================
-
-    public string jsonData; // JSON bruto da lista de jogadores (legado; não é ranking nem partida).
-
-    public delegate void OnDataLoaded(string jsonData);
-    public static event OnDataLoaded onDataLoaded; // quem quiser pode "assinar" para receber a lista
-
-    private void Awake()
+    private async Task SaveScoreAsync(int score, Action<bool, string> completed)
     {
-        // Mantém este objeto vivo ao trocar de cena, para não perder a sessão (login).
-        DontDestroyOnLoad(gameObject);
-    }
-
-    // ========================================================================
-    // LOGIN / CADASTRO
-    // ========================================================================
-
-    /// <summary>
-    /// Entra numa conta com e-mail e senha. No callback: (dados do jogador, erro).
-    /// Login correto -> jogador preenchido e erro null (e a sessão/Token é criada).
-    /// Login incorreto -> jogador null e erro com o motivo.
-    /// </summary>
-    public void Login(string email, string password, Action<PlayerData, string> completed)
-    {
-        _loginRequestId++; // invalida qualquer tentativa de login anterior ainda pendente
-        StartCoroutine(LoginRoutine(email, password, completed, _loginRequestId));
-    }
-
-    /// <summary>Cancela login em andamento e "sai da conta" (apaga a sessão local).</summary>
-    public void CancelLogin()
-    {
-        _loginRequestId++;
-        Token = null;
-        _sessionPlayerId = 0;
-    }
-
-    private IEnumerator LoginRoutine(string email, string password, Action<PlayerData, string> completed, int requestId)
-    {
-        // Começar um login novo derruba a sessão anterior.
-        Token = null;
-        _sessionPlayerId = 0;
-
-        yield return null; // simula a espera da resposta
-
-        // Se o jogador cancelou/voltou/iniciou outro login nesse meio tempo, descarta este.
-        if (requestId != _loginRequestId) yield break;
-
-        // Confere e-mail e senha (o hash é verificado dentro do LocalGameStore).
-        LocalGameStore.PlayerRecord account = Store.Authenticate(email, password);
-        if (account == null)
+        try
         {
-            completed(null, "E-mail ou senha incorretos.");
-            yield break;
+            await EnsureInitializedAsync();
+            RequireSignedIn();
+            if (string.IsNullOrWhiteSpace(leaderboardId))
+                throw new InvalidOperationException("Configure o ID do leaderboard no componente DataManager.");
+            await LeaderboardsService.Instance.AddPlayerScoreAsync(leaderboardId, Math.Max(0, score));
+            completed?.Invoke(true, null);
         }
-
-        // Login válido: cria a sessão. O Token é só um texto aleatório que prova "estou logado".
-        Token = Guid.NewGuid().ToString("N");
-        _sessionPlayerId = account.id;
-
-        // Devolve os dados da conta SEM senha (igual ao comportamento antigo).
-        completed(new PlayerData(account.id, account.name, account.email, null, 0, null, null), null);
-    }
-
-    /// <summary>
-    /// Cadastra uma conta nova. A senha é guardada como hash, nunca em texto puro.
-    /// O callback é opcional: (deu certo?, mensagem de erro).
-    /// </summary>
-    public void SaveData(string playerName, string email, string password, int score, Action<bool, string> completed = null)
-    {
-        StartCoroutine(RegisterRoutine(playerName, email, password, score, completed));
-    }
-
-    private IEnumerator RegisterRoutine(string playerName, string email, string password, int score, Action<bool, string> completed)
-    {
-        yield return null; // simula a espera da resposta
-
-        string error = Store.Register(playerName, email, password, score); // null = sucesso
-        bool success = error == null;
-
-        if (!success) Debug.LogError(error);
-        completed?.Invoke(success, error);
-    }
-
-    // ========================================================================
-    // MÉTODOS LEGADOS (mantidos só para não quebrar quem ainda os chama)
-    // ========================================================================
-
-    /// <summary>
-    /// Atualiza nome e pontos da conta (fluxo antigo de "pontos da conta").
-    /// O GameManager.EndGame chama isto ao apertar Esc e logo em seguida faz Application.Quit().
-    /// Por isso aqui a gravação é IMEDIATA (sem coroutine): uma coroutine poderia nem
-    /// chegar a rodar antes do jogo fechar. Em disco local isso é instantâneo.
-    /// Os parâmetros email e password existem só por compatibilidade e são ignorados.
-    /// </summary>
-    public void UpdatePlayerData(int id, string playerName, string email, string password, int score)
-    {
-        if (string.IsNullOrEmpty(Token) || id != _sessionPlayerId)
+        catch (Exception ex)
         {
-            Debug.LogError("Erro ao atualizar dados: sessão inválida.");
+            completed?.Invoke(false, FriendlyError(ex));
+        }
+    }
+
+    /// <summary>Carrega o Top 10 do backend associado à sessão atual.</summary>
+    public void LoadRanking(int playerId, Action<RankingEntry[], string> completed)
+    {
+        if (localSessionActive)
+        {
+            StartCoroutine(LoadLocalRankingRoutine(playerId,
+                (response, error) => completed?.Invoke(response?.ranking, error)));
             return;
         }
-
-        string error = Store.UpdatePlayer(id, playerName, score);
-        if (error != null) Debug.LogError("Erro ao atualizar dados: " + error);
-        else Debug.Log("Dados atualizados com sucesso.");
+        _ = LoadRankingAsync(completed);
     }
 
-    /// <summary>
-    /// Carrega a lista (legada) de jogadores e avisa quem assinou onDataLoaded.
-    /// Não é o ranking. O MenuManager chama isto ao abrir o menu e o AuthMenu após cadastrar.
-    /// </summary>
+    /// <summary>Carrega o ranking e, no modo local, permite comparar a partida recém-salva.</summary>
+    public void LoadMatchRanking(int playerId, string matchId, Action<RankingResponse, string> completed)
+    {
+        if (localSessionActive)
+        {
+            StartCoroutine(LoadLocalRankingRoutine(playerId, completed));
+            return;
+        }
+        _ = LoadMatchRankingAsync(completed);
+    }
+
+    private IEnumerator LoadLocalRankingRoutine(int playerId, Action<RankingResponse, string> completed)
+    {
+        if (!IsLocalSession(playerId))
+        {
+            completed?.Invoke(null, "Entre na conta local para consultar o ranking.");
+            yield break;
+        }
+        yield return null;
+        RankingEntry[] entries = Store.BuildScoreRanking();
+        completed?.Invoke(new RankingResponse
+        {
+            ranking = entries,
+            error = "",
+            comparacao_recorde_disponivel = false
+        }, null);
+    }
+
+    private async Task LoadMatchRankingAsync(Action<RankingResponse, string> completed)
+    {
+        try
+        {
+            RankingEntry[] entries = await FetchRankingAsync();
+            completed?.Invoke(new RankingResponse
+            {
+                ranking = entries,
+                comparacao_recorde_disponivel = false
+            }, null);
+        }
+        catch (Exception ex)
+        {
+            completed?.Invoke(null, FriendlyError(ex));
+        }
+    }
+
+    private async Task LoadRankingAsync(Action<RankingEntry[], string> completed)
+    {
+        try { completed?.Invoke(await FetchRankingAsync(), null); }
+        catch (Exception ex) { completed?.Invoke(null, FriendlyError(ex)); }
+    }
+
+    private async Task<RankingEntry[]> FetchRankingAsync()
+    {
+        await EnsureInitializedAsync();
+        RequireSignedIn();
+        if (string.IsNullOrWhiteSpace(leaderboardId))
+            throw new InvalidOperationException("Configure o ID do leaderboard no componente DataManager.");
+
+        var response = await LeaderboardsService.Instance.GetScoresAsync(
+            leaderboardId, new GetScoresOptions { Limit = 10 });
+        var rowsProperty = response.GetType().GetProperty("Results", BindingFlags.Public | BindingFlags.Instance);
+        var rows = rowsProperty?.GetValue(response) as IEnumerable;
+        var result = new List<RankingEntry>();
+        if (rows == null) return result.ToArray();
+
+        foreach (object row in rows)
+        {
+            double value = ReadNumber(row, "Score");
+            result.Add(new RankingEntry
+            {
+                playerId = ReadText(row, "PlayerId"),
+                jogador_nome = ReadText(row, "PlayerName"),
+                score = (int)Math.Round(value),
+                posicao = (int)ReadNumber(row, "Rank") + 1,
+                duracao_segundos = value
+            });
+        }
+        return result.ToArray();
+    }
+
+    private static double ReadNumber(object instance, string propertyName)
+    {
+        object value = instance?.GetType().GetProperty(propertyName)?.GetValue(instance);
+        return value == null ? 0 : Convert.ToDouble(value);
+    }
+
+    private static string ReadText(object instance, string propertyName) =>
+        instance?.GetType().GetProperty(propertyName)?.GetValue(instance)?.ToString() ?? "Jogador";
+
+    private static void RequireSignedIn()
+    {
+        if (!AuthenticationService.Instance.IsSignedIn)
+            throw new InvalidOperationException("Entre como convidado ou com usuário e senha para acessar o leaderboard.");
+    }
+
+    /// <summary>Inicializa UGS ou publica a lista legada de contas locais em JSON.</summary>
     public void LoadData()
     {
-        StartCoroutine(nameof(LoadDataRoutine));
+        if (useLocalJsonStore)
+        {
+            StartCoroutine(LoadDataRoutine());
+            return;
+        }
+        _ = EnsureInitializedAsync();
     }
 
     private IEnumerator LoadDataRoutine()
     {
-        yield return null; // simula a espera da resposta
-
+        yield return null;
         jsonData = Store.ExportPlayersJson();
         onDataLoaded?.Invoke(jsonData);
-        Debug.Log("Dados carregados com sucesso: " + jsonData);
+        Debug.Log("Dados locais carregados: " + jsonData);
     }
 
-    // ========================================================================
-    // FERRAMENTAS DE DESENVOLVIMENTO (menu de contexto do componente no Inspector)
-    // ========================================================================
-
-    [ContextMenu("Mostrar caminho do arquivo de dados")]
-    private void LogDataPath()
+    public void UpdatePlayerData(int id, string playerName, string email, string password, int score)
     {
-        Debug.Log("Arquivo de dados local: " + Store.FilePath);
+        if (!IsLocalSession(id))
+        {
+            Debug.LogWarning("UpdatePlayerData só está disponível para uma sessão do modo JSON local.");
+            return;
+        }
+        string error = Store.UpdatePlayer(id, playerName, score);
+        if (error != null) Debug.LogError("Erro ao atualizar dados locais: " + error);
+        else Debug.Log("Dados locais atualizados.");
     }
 
-    [ContextMenu("APAGAR banco local (cuidado!)")]
+    [ContextMenu("JSON local/Mostrar caminho do arquivo")]
+    private void LogLocalDataPath() => Debug.Log("Arquivo JSON local: " + Store.FilePath);
+
+    [ContextMenu("JSON local/Apagar banco (cuidado!)")]
     private void DeleteLocalDatabase()
     {
         Store.ResetAll();
+        ClearLocalSession();
+        Debug.LogWarning("Banco JSON local apagado: " + Store.FilePath);
+    }
+
+    private bool IsLocalSession(int playerId) =>
+        localSessionActive && !string.IsNullOrEmpty(Token) && playerId == localSessionPlayerId;
+
+    private void ClearLocalSession()
+    {
+        localSessionActive = false;
+        localSessionPlayerId = 0;
         Token = null;
-        _sessionPlayerId = 0;
-        Debug.LogWarning("Banco local apagado: " + Store.FilePath);
+    }
+
+    private static string RemoveWhitespace(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "Jogador";
+        var chars = value.ToCharArray();
+        var result = new System.Text.StringBuilder(chars.Length);
+        foreach (char ch in chars) if (!char.IsWhiteSpace(ch)) result.Append(ch);
+        return result.ToString();
+    }
+
+    private static string FriendlyError(Exception ex)
+    {
+        Debug.LogWarning("Unity Gaming Services: " + ex);
+        return ex is InvalidOperationException ? ex.Message : "Não foi possível concluir. Confira sua conexão e os dados e tente novamente.";
     }
 }

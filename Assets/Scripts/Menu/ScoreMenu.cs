@@ -39,10 +39,10 @@ public class ScoreMenu : IMenu
             ((Label)element).text = _ranking[index].jogador_nome;
         };
 
-        _scoreListView.columns["Tempo"].makeCell = () => new Label();
-        _scoreListView.columns["Tempo"].bindCell = (element, index) =>
+        _scoreListView.columns["Pontos"].makeCell = () => new Label();
+        _scoreListView.columns["Pontos"].bindCell = (element, index) =>
         {
-            ((Label)element).text = MatchTime.Format(_ranking[index].duracao_segundos);
+            ((Label)element).text = _ranking[index].score.ToString();
         };
 
         _scoreListView.columns["Posicao"].makeCell = () => new Label();
@@ -67,7 +67,7 @@ public class ScoreMenu : IMenu
         _ranking = Array.Empty<DataManager.RankingEntry>();
         _scoreListView.itemsSource = _ranking;
         _scoreListView.Rebuild();
-        _statusLabel.text = "Carregando ranking de vitórias...";
+        _statusLabel.text = "Carregando leaderboard...";
         int playerId = GameManager.Instance?.PlayerData?.id ?? 0;
         _dataManager.LoadRanking(playerId, (ranking, error) =>
         {
@@ -82,8 +82,8 @@ public class ScoreMenu : IMenu
             _ranking = ranking;
             _scoreListView.itemsSource = _ranking;
             _scoreListView.Rebuild();
-            _statusLabel.text = ranking.Length == 0 ? "Ainda não há vitórias registradas." :
-                "Top 10 — menor tempo de conclusão de cada jogador. Tempos iguais compartilham a posição.";
+            _statusLabel.text = ranking.Length == 0 ? "Ainda não há pontuações registradas." :
+                "Top 10 — maior pontuação de eliminações e bônus por vitória.";
         });
     }
 

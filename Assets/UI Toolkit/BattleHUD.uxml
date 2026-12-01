@@ -42,13 +42,13 @@
                     <ui:VisualElement name="ResultCharacterPreview" class="result-character-preview" picking-mode="Ignore" />
                     <ui:VisualElement name="ResultRankingPanel" class="result-ranking" style="display: none;">
                         <ui:Label text="RANKING" class="result-ranking-title" />
-                        <ui:Label text="MELHORES TEMPOS" class="result-ranking-subtitle" />
+                        <ui:Label text="PLACAR DE PONTUAÇÃO" class="result-ranking-subtitle" />
                         <ui:Label name="ResultRankingStatusLabel" text="" class="result-ranking-status" />
                         <ui:MultiColumnListView name="ResultRankingList" class="result-ranking-list">
                             <ui:Columns>
                                 <ui:Column name="Posicao" title="Pos." width="16%" />
                                 <ui:Column name="Jogador" title="Jogador" width="50%" />
-                                <ui:Column name="Tempo" title="Tempo" width="34%" />
+                                <ui:Column name="Tempo" title="Pontos" width="34%" />
                             </ui:Columns>
                         </ui:MultiColumnListView>
                         <ui:Button name="RetryRankingButton" text="RECARREGAR RANKING" class="battle-ui-button result-ranking-retry" style="display: none;" />

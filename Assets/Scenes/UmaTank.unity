@@ -19173,6 +19173,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 731340740908050468a6f6d8d5304b37, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DataManager
+  leaderboardId: UmaTank_Score
   jsonData: 
 --- !u!4 &1146689233
 Transform:

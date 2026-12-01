@@ -1,179 +1,126 @@
 /*
- * UMATANK - PROJECT DOCUMENTATION
- * Course: Games em Sistemas Distribuídos.
- * Activity 2: Unity / PHP / MySQL. Main scene: Assets/Scenes/UmaTank.unity.
- * Group: Hugo Marcos Santos dos Reis; João Pedro Ribeiro Vivas;
- *        Murillo Gomes Yonamine.
+ * UMATANK - DOCUMENTAÇÃO DA ATIVIDADE
+ * Unity 6.3 (6000.3.5f2), Unity Authentication e Unity Leaderboards.
+ * Integrantes: Hugo Marcos Santos dos Reis, João Pedro Ribeiro Vivas e
+ * Murillo Gomes Yonamine. Cena principal: Assets/Scenes/UmaTank.unity.
  *
- * PROJECT ORIGIN
- * We developed the tank game for Inteligência Artificial para Jogos.
- * With Professor Eduardo's approval in class, we reused it for this activity
- * in Games em Sistemas Distribuídos, keeping its character and tank models.
- * The original A* exercise came from Agentes Inteligentes in the previous
- * semester and was also reused with the professor's approval.
- * AStarPathfinder.cs lists the original file and the lines we adapted.
+ * ORIGEM DO PROJETO
+ * O jogo de tanques foi desenvolvido para Inteligência Artificial para Jogos
+ * e adaptado, com autorização do professor Eduardo, para Games em Sistemas
+ * Distribuídos. O exercício original de A* veio da disciplina Agentes Inteligentes
+ * do semestre anterior e também foi reaproveitado com autorização. AStarPathfinder.cs
+ * identifica o arquivo original e as partes adaptadas.
  *
- * GAME IDEA AND CONTROLS
- * UmaTank is a tank battle with characters from Umamusume: Pretty Derby.
- * Log in, read the instructions, choose a character and start the match.
- * WASD/arrows move and turn; Q/E adjust the cannon; Space/left mouse fire;
- * Shift activates a ready Unique Skill; Escape opens the pause menu.
- * The goal is to eliminate 10 enemies within 180 seconds of active play.
- * Reaching the goal wins the match; losing all HP ends in defeat; surviving
- * until time runs out without reaching the goal ends in a draw.
- * Four enemies stay active and are replaced during the match.
- * After the result, the player can play again or return to the menu.
+ * IDEIA DO JOGO E CONTROLES
+ * UmaTank é uma batalha de tanques com personagens de Umamusume: Pretty Derby.
+ * O jogador entra, lê as instruções, escolhe uma personagem e inicia a partida.
+ * WASD/setas movimentam e giram o tanque; Q/E ajustam o canhão; espaço/clique
+ * dispara; Shift ativa uma Unique Skill pronta e Esc abre o menu de pausa.
+ * O objetivo é eliminar dez inimigos em até 180 segundos de jogo ativo. Atingir
+ * a meta vence; ficar sem vida causa derrota; o tempo acabar antes da meta causa
+ * empate. Quatro inimigos ficam ativos e são substituídos durante a partida.
+ * Depois do resultado, é possível jogar novamente ou voltar ao menu.
  *
- * TIME AND RANKING
- * The ranking uses each player's fastest victory and shows the top 10.
- * Lower time is better. Equal times share a position, for example 1, 1, 3.
- * Defeats and draws stay in the history but do not enter the ranking.
- * We count active play time in seconds, with three decimal places.
- * Selection, countdown, pauses and the result screen do not count.
- * Start and end dates use UTC and can include pauses; duration stores only
- * active play time. The old pontuacao field stays at zero for compatibility.
- * PauseManager stops gameplay without setting Time.timeScale to zero.
+ * PONTUAÇÃO E PLACAR
+ * Cada eliminação vale 100 pontos. A vitória acrescenta um bônus conforme os
+ * segundos restantes. Unity Leaderboards ordena da maior para a menor pontuação,
+ * mantém o melhor resultado de cada jogador e exibe o Top 10; empates ocupam a
+ * mesma posição. O ID configurado no DataManager é UmaTank_Score. Derrotas e
+ * empates também enviam a pontuação alcançada.
+ * A seleção, a contagem regressiva, as pausas e a tela de resultado não contam
+ * como tempo ativo da partida. O PauseManager pausa o combate sem zerar
+ * Time.timeScale.
  *
- * HOW THE CODE IS ORGANIZED
- * BattleSessionController handles the match, timer, objectives, HUD and result.
- * CharacterSelectionController and TankAppearance handle selection and models.
- * CharacterClassDefinition stores class attributes and Unique Skill settings;
- * TankHealth and TankUltimateState keep each tank's health and active effects.
- * Different costumes can have their own skills. Other costumes of the chosen
- * character are excluded from the enemy selection.
- * TankGrid, GridNode and AStarPathfinder provide the grid and navigation.
- * EnemyTankStateMachine separates patrol, chase, attack and repositioning.
- * EnemyTankMovement follows A* nodes, including when recovering from a blockage.
- * EnemyTankPerception and AITank handle detection, aiming and firing.
- * TankCollisionGuard helps tanks avoid overlapping. EnemyTankSpawner chooses
- * free, reachable spawn points outside the camera view.
- * Shell, AIShell and ExplosionDamage handle projectiles and area damage.
- * A tank is immune to its own shot, but can take damage from another tank.
- * BattleAudioController and PauseAudioSettings use Murillo's audio system.
- * DataManager sends requests to PHP, which accesses MySQL.
+ * ORGANIZAÇÃO DO CÓDIGO
+ * BattleSessionController controla partida, cronômetro, objetivos, HUD e resultado.
+ * CharacterSelectionController e TankAppearance cuidam da seleção e dos modelos.
+ * CharacterClassDefinition guarda atributos e configurações de Unique Skills;
+ * TankHealth e TankUltimateState controlam vida e efeitos ativos. Trajes diferentes
+ * podem ter habilidades próprias; outros trajes da personagem escolhida são
+ * excluídos da seleção de inimigos.
+ * TankGrid, GridNode e AStarPathfinder fornecem grade e navegação. EnemyTankStateMachine
+ * separa patrulha, perseguição, ataque e reposicionamento. EnemyTankMovement segue
+ * os nós A* e recupera a rota quando há bloqueios. EnemyTankPerception e AITank
+ * controlam detecção, mira e disparo. TankCollisionGuard evita sobreposição entre
+ * tanques. EnemyTankSpawner escolhe pontos livres e alcançáveis fora da câmera.
+ * Shell, AIShell e ExplosionDamage cuidam dos projéteis e do dano em área. Um tanque
+ * não é ferido pelo próprio disparo, mas pode receber dano de outro tanque.
+ * BattleAudioController e PauseAudioSettings usam o sistema de áudio do Murillo.
+ * DataManager integra autenticação e placar da Unity; também preserva, desligado
+ * por padrão, o modo local legado baseado em JSON. O modo JSON não sincroniza com UGS.
  *
- * DATA WE SAVE AND WHY
- * Before character selection, we explain the rules and data use.
- * Account name and email identify the player. PHP checks the password and
- * stores its hash; passwords are not sent with match results or rankings.
- * Each match saves jogador_id, partida_uuid, inicio_utc, fim_utc,
- * duracao_segundos, resultado and inimigos_eliminados. These identify the
- * player and attempt, record when it happened, and support history and analysis.
- * Victory duration also determines the ranking.
- * A token links requests to the logged-in player. It expires after one day;
- * the Unity client keeps it in memory. Expiration does not delete match history.
- * Accounts and matches stay in MySQL, locally through XAMPP in our setup.
- * There is no automatic deletion of those records.
+ * DADOS E CONFIGURAÇÃO
+ * Unity Authentication fornece o Player ID e o nome público do jogador. O acesso
+ * pode ser anônimo (convidado) ou por usuário e senha. O nickname e o Player ID
+ * acompanham a pontuação no leaderboard. O modo local opcional usa o arquivo
+ * Application.persistentDataPath/tank_gamers_local.json e só fica disponível
+ * neste dispositivo; não compartilha contas nem resultados entre plataformas.
+ * Para configurar UGS, vincule o projeto ao ambiente da equipe, habilite Username
+ * & Password no Authentication e configure UmaTank_Score com ordenação descendente
+ * e estratégia Best Score. O passo a passo está em
+ * Docs/Configuracao_Unity_Authentication_Leaderboards.md.
  *
- * SETUP
- * 1. Open the project in Unity 6000.3.5f2 and Assets/Scenes/UmaTank.unity.
- * 2. Copy Assets/Backend/gsd to XAMPP's htdocs/gsd; start Apache and MySQL.
- * 3. Create an empty tank_gamers database and import Assets/Backend/tank_gamers.sql.
- *    Import the .sql file, not its .meta. Back up an existing database first.
- * 4. Set the database host, name, user and password in gsd/model/DB.php.
- *    The SQL includes tables and data; the MySQL user and permissions are set
- *    separately. The configured user needs read/write access to this database.
- * 5. Check DataManager.URL_BASE. We use http://localhost/gsd on the same computer.
- *    For another computer, use the address of the machine running PHP.
- * 6. Register an account, log in and play. The web history and analysis are at
- *    /gsd/?action=partidas, after logging in on the website.
- * Tables: jogadores stores accounts; partidas stores each attempt and its player;
- * tokens stores login tokens. The SQL includes the structure and sample data.
+ * CONTRIBUIÇÕES E USO DE IA
+ * Hugo desenvolveu a lógica básica dos inimigos e a organização dos estados,
+ * reaproveitou e adaptou o A*, implementou manualmente o HUD e o ranking originais,
+ * conectou as telas às funções do Murillo e adicionou clipes de áudio. Nesta
+ * atividade, integrou Unity Authentication e Unity Leaderboards.
+ * Melhorias de classes, habilidades únicas, mira e disparo tiveram assistência
+ * de IA. Murillo desenvolveu o menu, login, backend, salvamento e sistema de áudio
+ * originais sem assistência de IA. João Pedro trabalhou na configuração dos
+ * modelos e do ambiente, no mapa, nas animações e na configuração dos áudios das
+ * personagens.
+ * ChatGPT/Codex também foram usados para planejamento, dúvidas durante o projeto
+ * e alguns recursos adicionais: mudanças no Input System, prévias rotativas,
+ * contagem regressiva e sincronização de áudio, recuperação de colisões,
+ * recálculo de rotas A*, planejamento de pontos de surgimento, classes, ajustes
+ * posteriores de HUD, resultados e ranking por tempo e documentação. As
+ * contribuições manuais originais permanecem creditadas acima. Não foram usadas
+ * imagens geradas por IA; os recursos visuais vêm das fontes abaixo.
  *
- * SAVING AND PLAYING AGAIN
- * Unity sends requests to PHP controllers, which use models to access MySQL.
- * DataManager.cs describes the routes, fields and responses.
- * PHP checks the player's token before accepting a result.
- * Each attempt has a new partida_uuid. A failed save can be retried with the
- * same ID and result, so sending it again does not create another match.
- * We only show that a match was saved after the server confirms it.
- * Ranking loads after that confirmation. A new record is announced only when
- * the server provides the comparison with earlier victories.
- * Playing again keeps the login; returning to login clears the local token.
- *
- * TESTS AND OBSERVATIONS
- * We checked valid/invalid login, selection, movement, shooting, skills, pause,
- * victory, defeat, draw, saving, ranking, history and returning to the menu.
- * Tests also covered repeated save requests and failed connections.
- * We restored the delivered SQL in a separate database and checked results
- * saved by Unity through PHP. These tests did not change the group's database.
- * This review covered the Unity project, not a newly built executable.
- * The delivered sample has 3 players and 15 matches: 3 wins and 12 losses.
- * Its average duration across all outcomes is 64.900 seconds; winning times
- * range from 90.527 to 120.719 seconds. Two players have wins and one only losses.
- * The history lets us see failed attempts as well as best times. With 80% losses
- * in this small sample, we would check difficulty with more players before
- * drawing conclusions about balance.
- *
- * CONTRIBUTIONS AND GENERATIVE-AI ASSISTANCE
- * Hugo developed the basic enemy behavior and state organization, reused the
- * earlier A*, implemented the original HUD/ranking work by hand, connected it
- * to Murillo's functions, and added the sound clips.
- * Classes/Unique Skills and aiming/firing improvements used AI assistance.
- * Murillo developed the original menu, login, backend, saving and audio system
- * without AI assistance.
- * João Pedro worked on model/environment setup, the map, animations and
- * character audio setup.
- * We used ChatGPT/Codex for planning, questions when stuck and some extra features:
- * Input System changes, rotating previews, countdown/audio timing, collision
- * recovery, A* route recalculation, spawn planning, classes and firing.
- * Later HUD/results/time-ranking adjustments, documentation and automated checks
- * also used AI assistance. The original manual work remains credited above.
- * We reviewed the assisted work as part of the project. We did not use
- * AI-generated images; the visual assets came from the sources listed below.
- *
- * CREDITS AND REFERENCES
- * Characters, original models, voices and images: Umamusume: Pretty Derby,
- * by Cygames. All rights to these original materials belong to Cygames.
- * Official game: https://umamusume.jp/
- * We used models extracted from the game and shared by fans on Sketchfab.
- * Model sources:
+ * CRÉDITOS E REFERÊNCIAS
+ * Personagens, modelos originais, vozes e imagens: Umamusume: Pretty Derby,
+ * da Cygames. Todos os direitos desses materiais pertencem à Cygames.
+ * Jogo oficial: https://umamusume.jp/
+ * Foram usados modelos extraídos do jogo e compartilhados por fãs no Sketchfab.
+ * Fontes dos modelos:
  * Super Creek: https://sketchfab.com/3d-models/super-creek-mummy-chibi-35e8ec62805e4639971e16fe0d1c5486
  * Fenomeno: https://sketchfab.com/3d-models/fenomeno-chibi-4d70e9d3e9f84fcea59cea4c36a42fbb
  * Silence Suzuka: https://sketchfab.com/3d-models/silence-suzuka-chibi-7bbcd93026544ab185da740c7bf11444
  * Meisho Doto: https://sketchfab.com/3d-models/doto-chibi-6bcf14470d404d749124a395badcbf62
  * Matikanetannhauser: https://sketchfab.com/3d-models/mambo-8802ef2239ea4ef196f4239bfb6d4280
- * Some individual download pages for the other character models still need
- * to be added. Known audio sources and licenses are in the Credits.txt files
- * under Assets/Audio.
- * Character image credits are in Assets/Skills/Credits.txt.
- * Tree: "Low poly tree", by kiprus (Free3D):
- * https://free3d.com/3d-model/low_poly_tree-816203.html
- * Bush: "Stylized bush" (Sketchfab):
- * https://sketchfab.com/3d-models/stylized-bush-9d9ce79d3ae040619e96d5b22c7de1a6
- * Hit, attack, celebration/dance and death animations: Adobe Mixamo:
- * https://www.mixamo.com/
- * Roboto Regular: Christian Robertson / The Roboto Project Authors, SIL OFL 1.1:
- * https://github.com/googlefonts/roboto-3-classic
- * The font license is included in Assets/Fonts/Roboto-OFL.txt.
- * Kenney UI Pack stars (CC0): https://kenney.nl/assets/ui-pack
- * Fantasy Skybox FREE / Render Knight:
- * https://assetstore.unity.com/packages/package/18353
+ * Algumas páginas individuais dos demais modelos ainda precisam ser acrescentadas.
+ * Fontes e licenças conhecidas dos áudios estão em Credits.txt dentro de Assets/Audio.
+ * Créditos das imagens das habilidades: Assets/Skills/Credits.txt.
+ * Árvore, kiprus / Free3D: https://free3d.com/3d-model/low_poly_tree-816203.html
+ * Arbusto, Sketchfab: https://sketchfab.com/3d-models/stylized-bush-9d9ce79d3ae040619e96d5b22c7de1a6
+ * Animações: Adobe Mixamo, https://www.mixamo.com/
+ * Fonte Roboto: Christian Robertson / The Roboto Project Authors, SIL OFL 1.1:
+ * https://github.com/googlefonts/roboto-3-classic (licença em Assets/Fonts/Roboto-OFL.txt).
+ * Estrelas Kenney UI Pack (CC0): https://kenney.nl/assets/ui-pack
+ * Fantasy Skybox FREE / Render Knight: https://assetstore.unity.com/packages/package/18353
  * Free Stylized Smoke Effects Pack / Maiami Studio:
  * https://assetstore.unity.com/packages/vfx/particles/fire-explosions/free-stylized-smoke-effects-pack-226406
- * Combat effects: Gabriel Aguiar Productions Free Quick Effects Vol. 1.
- * Suzuka wind effect: Vefects/Wind VFX URP. Local package documentation is retained.
- * Shot sounds: Michel Baradari / apollo-music.de, CC BY 3.0 (original info.txt retained).
+ * Efeitos de combate: Gabriel Aguiar Productions Free Quick Effects Vol. 1.
+ * Vento da Suzuka: Vefects/Wind VFX URP; a documentação local do pacote foi mantida.
+ * Sons de tiro: Michel Baradari / apollo-music.de, CC BY 3.0 (info.txt original):
  * https://opengameart.org/content/2-high-quality-explosions
- * Menu sounds: Ultimate UI SFX Pack, by JDSherbert:
- * https://jdsherbert.itch.io/ultimate-ui-sfx-pack
- * Death sound: hosch, CC BY-SA 4.0, https://hosch.itch.io
- * Result music: "Victory!", composed by Jon K. Fite, CC BY 3.0:
- * https://opengameart.org/content/victory-2
- * Defeat music: "Sad game over", by Emma_MA, CC0 1.0:
- * https://opengameart.org/content/sad-game-over
- * Tank movement: https://pixabay.com/sound-effects/technology-driving-tank-engine-88503/
- * Countdown: https://www.youtube.com/watch?v=q_jtMhL-rm8
- * Menu music excerpt: https://www.youtube.com/shorts/p6sZEQbwN4E
- * Full-track reference: https://www.youtube.com/watch?v=au2BMwKcJTw
- * Gameplay music excerpt: https://www.youtube.com/shorts/dlwTd7LPBT8
- * Voice download sources:
+ * Sons do menu: Ultimate UI SFX Pack, de JDSherbert: https://jdsherbert.itch.io/ultimate-ui-sfx-pack
+ * Som de morte: hosch, CC BY-SA 4.0, https://hosch.itch.io
+ * Música de vitória: "Victory!", Jon K. Fite, CC BY 3.0: https://opengameart.org/content/victory-2
+ * Música de derrota: "Sad game over", Emma_MA, CC0 1.0: https://opengameart.org/content/sad-game-over
+ * Movimento do tanque: https://pixabay.com/sound-effects/technology-driving-tank-engine-88503/
+ * Contagem regressiva: https://www.youtube.com/watch?v=q_jtMhL-rm8
+ * Trecho da música do menu: https://www.youtube.com/shorts/p6sZEQbwN4E
+ * Faixa completa: https://www.youtube.com/watch?v=au2BMwKcJTw
+ * Trecho da música de jogo: https://www.youtube.com/shorts/dlwTd7LPBT8
+ * Fontes das vozes:
  * Suzuka: https://sounds.spriters-resource.com/pc_computer/granbluefantasyversusrising/asset/445151/
  * Fenomeno: https://www.myinstants.com/en/instant/wowok-fenomeno-84122/
  * Creek: https://www.myinstants.com/en/instant/isshou-ni-ganbarimashou-ne-super-creek-8137/
  * Doto: https://www.zedge.net/notification-sounds/b8a7a6ea-9b80-453d-b4dd-6aa53c294719
  * Matikanetannhauser: https://www.myinstants.com/en/instant/matikanetannhauser-uma-musume-pretty-derby-13882/
- * Licenses not yet confirmed remain marked as such in the audio credits.
+ * Licenças ainda não confirmadas continuam identificadas dessa forma nos créditos de áudio.
  */
 
 using System;
@@ -184,11 +131,9 @@ using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 /// <summary>
-/// Owns the timed elimination match and submits its immutable result through DataManager.
-/// Selection, countdown and battle pauses do not count toward the time limit.
-/// Performance: lowest completion time among victories; each player's best is ranked.
-/// Equal stored milliseconds share competition ranks (1, 1, 3). Losses/draws stay in history.
-/// The legacy points field is sent as zero for schema compatibility, never used as the criterion.
+/// Controla a partida por tempo, os objetivos, o HUD e a tela de resultado.
+/// Envia o resultado ao DataManager ao encerrar a rodada. Seleção, contagem e
+/// pausas não entram no tempo ativo; o leaderboard da atividade usa a pontuação.
 /// </summary>
 public sealed class BattleSessionController : MonoBehaviour
 {
@@ -430,7 +375,8 @@ public sealed class BattleSessionController : MonoBehaviour
             // its own score, retaining the ID and fields used by Murilo's existing API.
             observedPlayerData = new PlayerData(currentData.id, currentData.name,
                 currentData.email, currentData.password, 0,
-                currentData.created_at, currentData.updated_at);
+                currentData.created_at, currentData.updated_at)
+            { playerId = currentData.playerId };
             manager.StartGame(observedPlayerData);
             battleOverlay.style.display = DisplayStyle.None;
             defeatScreen.style.display = DisplayStyle.None;
@@ -945,11 +891,11 @@ public sealed class BattleSessionController : MonoBehaviour
         finalTimeLabel.text = MatchTime.Format(roundDurationSeconds);
         resultTitleLabel.text = outcome == "vitoria" ? "VITÓRIA!" :
             outcome == "empate" ? "EMPATE — TEMPO ESGOTADO" : "DERROTA";
-        resultEliminationsLabel.text = $"ELIMINAÇÕES: {enemiesKilled} / {activeEliminationTarget}";
+        resultEliminationsLabel.text = $"PONTUAÇÃO: {CalculateMatchScore()} ({enemiesKilled} eliminações)";
         resultRankingNoteLabel.text = outcome == "vitoria"
-            ? "Aguardando salvamento para consultar sua colocação."
-            : "Apenas vitórias entram no ranking de conclusão.";
-        resultRanking?.Prepare(outcome == "vitoria");
+            ? "Aguardando envio para consultar sua colocação."
+            : "Sua pontuação desta partida também será enviada ao leaderboard.";
+        resultRanking?.Prepare(true);
         // Only the new match endpoint is called, not the legacy account-score update.
         RetrySaveMatch();
         RefreshHud();
@@ -982,18 +928,17 @@ public sealed class BattleSessionController : MonoBehaviour
     {
         if (saveInProgress || matchSaved) return;
         saveInProgress = true;
-        saveStatusLabel.text = "Salvando partida...";
+        saveStatusLabel.text = "Enviando pontuação...";
         retrySaveButton.style.display = DisplayStyle.None;
         returnButton.SetEnabled(false);
         replayButton?.SetEnabled(false);
         loginButton?.SetEnabled(false);
 
-        // The Model's player/UUID unique key makes retransmission safe after an uncertain response.
+        // keepBest makes a retry with the same score safe: it cannot increase the stored score twice.
         string submittedId = roundId;
-        // Keep the legacy points column/API compatible without awarding points per kill.
-        // Performance is the existing duracao_segundos field, ranked only for victories.
+        int matchScore = CalculateMatchScore();
         GameManager.Instance.DataManager.SaveMatch(observedPlayerData.id, submittedId,
-            roundStartedUtc, roundFinishedUtc, roundDurationSeconds, roundOutcome, 0, enemiesKilled,
+            roundStartedUtc, roundFinishedUtc, roundDurationSeconds, roundOutcome, matchScore, enemiesKilled,
             (success, error) =>
             {
                 if (this == null || submittedId != roundId) return;
@@ -1004,17 +949,24 @@ public sealed class BattleSessionController : MonoBehaviour
                 if (success)
                 {
                     matchSaved = true;
-                    saveStatusLabel.text = "Partida salva com sucesso.";
-                    // Query only after commit confirmation, so a new personal best is already visible.
-                    if (roundOutcome == "vitoria")
-                        resultRanking?.Load(GameManager.Instance.DataManager, observedPlayerData.id, roundId, roundDurationSeconds);
+                    saveStatusLabel.text = "Pontuação enviada com sucesso.";
+                    // Query only after the score submission is confirmed.
+                    resultRanking?.Load(GameManager.Instance.DataManager, observedPlayerData.id, roundId, roundDurationSeconds);
                 }
                 else
                 {
-                    saveStatusLabel.text = error + " Você pode tentar novamente ou voltar sem salvar.";
+                    saveStatusLabel.text = error + " Você pode tentar novamente ou voltar.";
                     retrySaveButton.style.display = DisplayStyle.Flex;
                 }
             });
+    }
+
+    private int CalculateMatchScore()
+    {
+        int speedBonus = roundOutcome == "vitoria"
+            ? Mathf.RoundToInt(Mathf.Max(0f, 180f - (float)roundDurationSeconds))
+            : 0;
+        return enemiesKilled * 100 + speedBonus;
     }
 
     private void StopRoundResult()
@@ -1056,7 +1008,7 @@ public sealed class BattleSessionController : MonoBehaviour
         // Reuse the authenticated account, not its finished round. Update opens selection again;
         // StartCombat supplies a fresh UUID and resets time, eliminations, HP and skill charge.
         GameManager.Instance.StartGame(new PlayerData(player.id, player.name, player.email, null, 0,
-            player.created_at, player.updated_at));
+            player.created_at, player.updated_at) { playerId = player.playerId });
     }
 
     private void ReturnToLogin()

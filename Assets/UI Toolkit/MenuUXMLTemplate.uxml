@@ -12,12 +12,12 @@
     </ui:VisualElement>
     <ui:VisualElement name="ScoreScreen" style="display: none;">
         <ui:Label text="RANKING" name="ScoreTitle" class="title"/>
-        <ui:Label text="MELHORES TEMPOS" name="RankingSubtitle" />
+        <ui:Label text="MAIOR PONTUAÇÃO" name="RankingSubtitle" />
         <ui:Label text="" name="RankingStatusLabel" style="white-space: normal; color: rgb(242, 201, 76); margin-bottom: 12px;"/>
         <ui:MultiColumnListView columns="" sort-column-descriptions="" name="ScoreList">
             <ui:Columns>
                 <ui:Column name="Jogador" title="Jogador" width="50%"/>
-                <ui:Column name="Tempo" title="Tempo" width="30%"/>
+                <ui:Column name="Pontos" title="Pontos" width="30%"/>
                 <ui:Column name="Posicao" title="Posição" width="20%"/>
             </ui:Columns>
         </ui:MultiColumnListView>
@@ -27,13 +27,13 @@
         <ui:VisualElement name="LoginContainer" class="auth-section">
             <ui:Label text="LOGIN" name="LoginTitle" class="title auth-title"/>
             <ui:VisualElement name="LoginForm" class="auth-form">
-                <ui:TextField label="E-MAIL" placeholder-text="Digite seu e-mail" name="LoginEmailField" class="auth-field"/>
+                <ui:TextField label="USUÁRIO" placeholder-text="Digite seu usuário" name="LoginEmailField" class="auth-field"/>
                 <ui:TextField label="SENHA" password="true" placeholder-text="Digite sua senha" name="LoginPasswordField" class="auth-field"/>
                 <ui:Label text="" name="LoginError" class="input-error"/>
             </ui:VisualElement>
             <ui:VisualElement name="PlayButtonContainer" class="auth-button-container">
                 <ui:Button text="VOLTAR" name="PlayBackButton" class="play-screen-button back-button"/>
-                <ui:Button text="PULAR" name="SkipLoginButton" class="play-screen-button skip-button"/>
+                <ui:Button text="CONVIDADO" name="SkipLoginButton" class="play-screen-button skip-button"/>
                 <ui:Button text="CADASTRO" name="OpenRegisterButton" class="play-screen-button middle-button"/>
                 <ui:Button text="ENTRAR" name="StartButton" class="play-screen-button primary-button"/>
             </ui:VisualElement>
@@ -42,7 +42,7 @@
             <ui:Label text="CADASTRO" name="RegisterTitle" class="title auth-title"/>
             <ui:VisualElement name="RegisterForm" class="auth-form">
                 <ui:TextField label="NOME" placeholder-text="Digite seu nome" name="RegisterNameField" class="auth-field"/>
-                <ui:TextField label="E-MAIL" placeholder-text="Digite seu e-mail" name="RegisterEmailField" class="auth-field"/>
+                <ui:TextField label="USUÁRIO" placeholder-text="3 a 20 caracteres" name="RegisterEmailField" class="auth-field"/>
                 <ui:TextField label="SENHA" password="true" placeholder-text="Digite sua senha" name="RegisterPasswordField" class="auth-field"/>
                 <ui:Label text="" name="RegisterError" class="input-error"/>
             </ui:VisualElement>

@@ -69,28 +69,6 @@ public class GameManager : MonoBehaviour
 
     public void EndGame()
     {
-        // Legacy account-point flow only. The current battle saves each completed attempt
-        // (victory, loss or draw) through DataManager.SaveMatch without calling this method.
-        Debug.Log("Fim de jogo. Pontuação final: " + PlayerData.pontos);
-
-        if (PlayerData.id > 0)
-        {
-            _dataManager.UpdatePlayerData(
-                PlayerData.id,
-                PlayerData.name,
-                PlayerData.email,
-                PlayerData.password,
-                PlayerData.pontos
-            );
-        }
-        else
-        {
-            _dataManager.SaveData(
-                PlayerData.name,
-                PlayerData.email,
-                PlayerData.password,
-                PlayerData.pontos
-            );
-        }
+        Debug.Log("Fim de jogo. A pontuação já é enviada no resultado da partida.");
     }
 }

@@ -2,8 +2,8 @@ using System;
 using UnityEngine.UIElements;
 
 /// <summary>
-/// Binds the authored victory ranking to the authenticated PHP API after a confirmed save.
-/// Leaving the result invalidates callbacks; retrying a read never saves the match again.
+/// Binds the victory result to the Unity Leaderboards top scores.
+/// Leaving the result invalidates callbacks; retrying a read never submits another score.
 /// </summary>
 public sealed class ResultRankingPanel : IDisposable
 {
@@ -33,7 +33,7 @@ public sealed class ResultRankingPanel : IDisposable
         list.columns["Jogador"].makeCell = () => new Label();
         list.columns["Jogador"].bindCell = (cell, index) => ((Label)cell).text = entries[index].jogador_nome;
         list.columns["Tempo"].makeCell = () => new Label();
-        list.columns["Tempo"].bindCell = (cell, index) => ((Label)cell).text = MatchTime.Format(entries[index].duracao_segundos);
+        list.columns["Tempo"].bindCell = (cell, index) => ((Label)cell).text = entries[index].score.ToString();
         retry.clicked += Retry;
         Close();
     }
@@ -41,9 +41,11 @@ public sealed class ResultRankingPanel : IDisposable
     public void Prepare(bool victory)
     {
         Close();
-        if (panel == null || !victory) return;
+        if (panel == null) return;
         panel.style.display = DisplayStyle.Flex;
-        status.text = "Salve a partida para atualizar o ranking.";
+        status.text = victory
+            ? "Salve a partida para atualizar o ranking."
+            : "Salve a pontuação para atualizar o ranking.";
     }
 
     /// <summary>
@@ -58,7 +60,7 @@ public sealed class ResultRankingPanel : IDisposable
         matchId = savedMatchId;
         completionSeconds = savedDuration;
         int version = ++requestVersion;
-        status.text = "Carregando melhores tempos...";
+        status.text = "Carregando leaderboard...";
         retry.style.display = DisplayStyle.None;
         if (backend == null)
         {
@@ -78,9 +80,9 @@ public sealed class ResultRankingPanel : IDisposable
             entries = response.ranking;
             list.itemsSource = entries;
             list.Rebuild();
-            status.text = entries.Length == 0 ? "Ainda não há vitórias registradas." :
-                "Melhor vitória por jogador. Menor tempo é melhor; empates compartilham a posição.";
-            if (feedback != null && completionSeconds > 0)
+            status.text = entries.Length == 0 ? "Ainda não há pontuações registradas." :
+                "Classificação pela maior pontuação no leaderboard.";
+            if (feedback != null && response.comparacao_recorde_disponivel && completionSeconds > 0)
             {
                 MatchRankingFeedback.Kind kind = MatchRankingFeedback.Evaluate(response, playerId, completionSeconds, out string text);
                 feedback.text = text;

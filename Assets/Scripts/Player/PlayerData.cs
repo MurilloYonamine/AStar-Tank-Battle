@@ -7,14 +7,14 @@ convertidos em JSON para envio dos dados depois.
 */
 
 /// <summary>
-/// Serializable account DTO matching the existing PHP field names, not per-match history.
-/// Authenticated login responses create it without a password; the legacy password/points
-/// fields remain for original registration/API compatibility. Times/outcomes live in partidas.
+/// Player identity returned by Unity Authentication. The legacy numeric/account fields remain
+/// so existing game systems can keep using this DTO; playerId is the authoritative Unity ID.
 /// </summary>
 [System.Serializable]
 public class PlayerData
 {
     public int id;
+    public string playerId;
     public string name;
     public string email;
     public string password;

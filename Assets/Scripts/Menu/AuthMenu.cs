@@ -1,264 +1,216 @@
-// Autor: Murillo Gomes Yonamine
-// Data: 02/10/2026
-
 using UnityEngine.UIElements;
 
-/// <summary>
-/// Binds Murillo's authored registration/login UI to DataManager's asynchronous API.
-/// Local validation is feedback only: PHP must approve credentials/token before StartGame.
-/// No guest bypass is exposed; failed/cancelled requests leave the player outside gameplay.
-/// </summary>
+/// <summary>Unity Authentication login, registration and guest entry.</summary>
 public class AuthMenu : IMenu
 {
-    private VisualElement _playScreen;
-    private VisualElement _loginContainer;
-    private VisualElement _registerContainer;
+    private VisualElement playScreen, loginContainer, registerContainer;
+    private TextField loginUsername, loginPassword, registerNickname, registerUsername, registerPassword;
+    private Label loginError, registerError;
+    private Button playBack, guestButton, openRegister, loginButton, registerBack, registerSubmit;
+    private MenuManager menuManager;
+    private DataManager dataManager;
+    private bool loginPending, registerPending;
 
-    private TextField _loginEmailField;
-    private TextField _loginPasswordField;
-    private Label _loginError;
-
-    private TextField _registerNameField;
-    private TextField _registerEmailField;
-    private TextField _registerPasswordField;
-    private Label _registerError;
-
-    private Button _playBackButton;
-    private Button _skipLoginButton;
-    private Button _openRegisterButton;
-    private Button _startButton;
-    private Button _registerBackButton;
-    private Button _registerSubmitButton;
-
-    private MenuManager _menuManager;
-    private DataManager _dataManager;
-    private bool _loginPending;
-    private bool _registerPending;
-
-    public void Initialize(VisualElement root, MenuManager menuManager, DataManager dataManager)
+    public void Initialize(VisualElement root, MenuManager manager, DataManager backend)
     {
-        _menuManager = menuManager;
-        _dataManager = dataManager;
+        menuManager = manager;
+        dataManager = backend;
+        playScreen = root.Q<VisualElement>("PlayScreen");
+        loginContainer = root.Q<VisualElement>("LoginContainer");
+        registerContainer = root.Q<VisualElement>("RegisterContainer");
+        loginUsername = root.Q<TextField>("LoginEmailField");
+        loginPassword = root.Q<TextField>("LoginPasswordField");
+        loginError = root.Q<Label>("LoginError");
+        registerNickname = root.Q<TextField>("RegisterNameField");
+        registerUsername = root.Q<TextField>("RegisterEmailField");
+        registerPassword = root.Q<TextField>("RegisterPasswordField");
+        registerError = root.Q<Label>("RegisterError");
+        playBack = root.Q<Button>("PlayBackButton");
+        guestButton = root.Q<Button>("SkipLoginButton");
+        openRegister = root.Q<Button>("OpenRegisterButton");
+        loginButton = root.Q<Button>("StartButton");
+        registerBack = root.Q<Button>("RegisterBackButton");
+        registerSubmit = root.Q<Button>("RegisterSubmitButton");
 
-        _playScreen = root.Q<VisualElement>("PlayScreen");
-        _loginContainer = root.Q<VisualElement>("LoginContainer");
-        _registerContainer = root.Q<VisualElement>("RegisterContainer");
-
-        _loginEmailField = root.Q<TextField>("LoginEmailField");
-        _loginPasswordField = root.Q<TextField>("LoginPasswordField");
-        _loginError = root.Q<Label>("LoginError");
-
-        _registerNameField = root.Q<TextField>("RegisterNameField");
-        _registerEmailField = root.Q<TextField>("RegisterEmailField");
-        _registerPasswordField = root.Q<TextField>("RegisterPasswordField");
-        _registerError = root.Q<Label>("RegisterError");
-
-        _playBackButton = root.Q<Button>("PlayBackButton");
-        _skipLoginButton = root.Q<Button>("SkipLoginButton");
-        _openRegisterButton = root.Q<Button>("OpenRegisterButton");
-        _startButton = root.Q<Button>("StartButton");
-
-        _registerBackButton = root.Q<Button>("RegisterBackButton");
-        _registerSubmitButton = root.Q<Button>("RegisterSubmitButton");
-
-        _playBackButton.clicked += OnPlayBackClicked;
-        // Não há modo convidado: o jogo só começa após o login no PHP.
-        _skipLoginButton.style.display = DisplayStyle.None;
-        _openRegisterButton.clicked += OnOpenRegisterClicked;
-        _startButton.clicked += OnStartClicked;
-
-        _registerBackButton.clicked += OnRegisterBackClicked;
-        _registerSubmitButton.clicked += OnRegisterSubmitClicked;
-
-        _loginEmailField.RegisterValueChangedCallback(OnFieldValueChanged);
-        _loginPasswordField.RegisterValueChangedCallback(OnFieldValueChanged);
-        _registerNameField.RegisterValueChangedCallback(OnFieldValueChanged);
-        _registerEmailField.RegisterValueChangedCallback(OnFieldValueChanged);
-        _registerPasswordField.RegisterValueChangedCallback(OnFieldValueChanged);
+        guestButton.text = "CONVIDADO";
+        playBack.clicked += OnPlayBack;
+        guestButton.clicked += OnGuest;
+        openRegister.clicked += OnOpenRegister;
+        loginButton.clicked += OnLogin;
+        registerBack.clicked += OnRegisterBack;
+        registerSubmit.clicked += OnRegister;
+        loginUsername.RegisterValueChangedCallback(OnFieldChanged);
+        loginPassword.RegisterValueChangedCallback(OnFieldChanged);
+        registerNickname.RegisterValueChangedCallback(OnFieldChanged);
+        registerUsername.RegisterValueChangedCallback(OnFieldChanged);
+        registerPassword.RegisterValueChangedCallback(OnFieldChanged);
     }
 
     public void Dispose()
     {
-        _playBackButton.clicked -= OnPlayBackClicked;
-        _openRegisterButton.clicked -= OnOpenRegisterClicked;
-        _startButton.clicked -= OnStartClicked;
-
-        _registerBackButton.clicked -= OnRegisterBackClicked;
-        _registerSubmitButton.clicked -= OnRegisterSubmitClicked;
-
-        _loginEmailField.UnregisterValueChangedCallback(OnFieldValueChanged);
-        _loginPasswordField.UnregisterValueChangedCallback(OnFieldValueChanged);
-        _registerNameField.UnregisterValueChangedCallback(OnFieldValueChanged);
-        _registerEmailField.UnregisterValueChangedCallback(OnFieldValueChanged);
-        _registerPasswordField.UnregisterValueChangedCallback(OnFieldValueChanged);
+        playBack.clicked -= OnPlayBack;
+        guestButton.clicked -= OnGuest;
+        openRegister.clicked -= OnOpenRegister;
+        loginButton.clicked -= OnLogin;
+        registerBack.clicked -= OnRegisterBack;
+        registerSubmit.clicked -= OnRegister;
+        loginUsername.UnregisterValueChangedCallback(OnFieldChanged);
+        loginPassword.UnregisterValueChangedCallback(OnFieldChanged);
+        registerNickname.UnregisterValueChangedCallback(OnFieldChanged);
+        registerUsername.UnregisterValueChangedCallback(OnFieldChanged);
+        registerPassword.UnregisterValueChangedCallback(OnFieldChanged);
     }
 
     public void Show()
     {
-        _playScreen.style.display = DisplayStyle.Flex;
-        _loginContainer.style.display = DisplayStyle.Flex;
-        _registerContainer.style.display = DisplayStyle.None;
-        _loginError.style.display = DisplayStyle.None;
-
-        _loginEmailField.schedule.Execute(() => _loginEmailField.Focus()).StartingIn(100);
+        playScreen.style.display = DisplayStyle.Flex;
+        loginContainer.style.display = DisplayStyle.Flex;
+        registerContainer.style.display = DisplayStyle.None;
+        loginError.style.display = DisplayStyle.None;
+        loginUsername.schedule.Execute(() => loginUsername.Focus()).StartingIn(100);
     }
 
     public void Hide()
     {
-        _playScreen.style.display = DisplayStyle.None;
-        _loginError.style.display = DisplayStyle.None;
-        _registerError.style.display = DisplayStyle.None;
+        playScreen.style.display = DisplayStyle.None;
+        loginError.style.display = DisplayStyle.None;
+        registerError.style.display = DisplayStyle.None;
     }
 
-    private void OnOpenRegisterClicked()
+    private void OnOpenRegister()
     {
-        if (_loginPending)
-        {
-            _loginPending = false;
-            _startButton.SetEnabled(true);
-            _dataManager.CancelLogin();
-        }
-        _loginContainer.style.display = DisplayStyle.None;
-        _registerContainer.style.display = DisplayStyle.Flex;
-        _registerError.style.display = DisplayStyle.None;
-
-        _registerNameField.schedule.Execute(() => _registerNameField.Focus()).StartingIn(100);
+        if (loginPending) { loginPending = false; dataManager.CancelLogin(); }
+        loginContainer.style.display = DisplayStyle.None;
+        registerContainer.style.display = DisplayStyle.Flex;
+        registerNickname.schedule.Execute(() => registerNickname.Focus()).StartingIn(100);
     }
 
-    private void OnRegisterBackClicked()
+    private void OnRegisterBack()
     {
-        if (_registerPending) return;
-        _registerContainer.style.display = DisplayStyle.None;
-        _loginContainer.style.display = DisplayStyle.Flex;
-        _loginError.style.display = DisplayStyle.None;
-
-        _loginEmailField.schedule.Execute(() => _loginEmailField.Focus()).StartingIn(100);
+        if (registerPending) return;
+        registerContainer.style.display = DisplayStyle.None;
+        loginContainer.style.display = DisplayStyle.Flex;
+        loginUsername.schedule.Execute(() => loginUsername.Focus()).StartingIn(100);
     }
 
-    private void OnPlayBackClicked()
+    private void OnPlayBack()
     {
-        _loginPending = false;
-        _dataManager.CancelLogin();
-        _startButton.SetEnabled(true);
-        _menuManager.OpenMainMenu();
+        loginPending = false;
+        dataManager.CancelLogin();
+        loginButton.SetEnabled(true);
+        guestButton.SetEnabled(true);
+        menuManager.OpenMainMenu();
     }
 
-    private void OnStartClicked()
+    private void OnLogin()
     {
-        if (_loginPending) return;
-        string email = _loginEmailField.value.Trim();
-        string password = _loginPasswordField.value;
+        if (loginPending) return;
+        string username = loginUsername.value.Trim();
+        string password = loginPassword.value;
+        if (string.IsNullOrWhiteSpace(username)) { ShowLoginError("Informe seu usuário."); loginUsername.Focus(); return; }
+        if (string.IsNullOrEmpty(password)) { ShowLoginError("Informe sua senha."); loginPassword.Focus(); return; }
+        loginPending = true;
+        loginButton.SetEnabled(false);
+        guestButton.SetEnabled(false);
+        loginError.text = "Autenticando...";
+        loginError.style.display = DisplayStyle.Flex;
+        dataManager.Login(username, password, OnAuthenticated);
+    }
 
-        if (string.IsNullOrEmpty(email))
-        {
-            _menuManager.PlayErrorSound();
-            _loginError.text = "O e-mail não pode estar vazio.";
-            _loginError.style.display = DisplayStyle.Flex;
-            _loginEmailField.Focus();
-            return;
-        }
+    private void OnGuest()
+    {
+        if (loginPending || registerPending) return;
+        loginPending = true;
+        loginButton.SetEnabled(false);
+        guestButton.SetEnabled(false);
+        loginError.text = "Entrando como convidado...";
+        loginError.style.display = DisplayStyle.Flex;
+        dataManager.SignInAsGuest(OnAuthenticated);
+    }
 
-        if (string.IsNullOrEmpty(password))
-        {
-            _menuManager.PlayErrorSound();
-            _loginError.text = "A senha não pode estar vazia.";
-            _loginError.style.display = DisplayStyle.Flex;
-            _loginPasswordField.Focus();
-            return;
-        }
+    private void OnAuthenticated(PlayerData player, string error)
+    {
+        if (!loginPending) return;
+        loginPending = false;
+        loginButton.SetEnabled(true);
+        guestButton.SetEnabled(true);
+        if (player == null) { ShowLoginError(error); return; }
+        Hide();
+        loginPassword.value = "";
+        GameManager.Instance.StartGame(player);
+    }
 
-        _loginPending = true;
-        _startButton.SetEnabled(false);
-        _loginError.text = "Autenticando...";
-        _loginError.style.display = DisplayStyle.Flex;
-        // A lista local de jogadores não autentica: aguardamos a API validar a senha
-        // e associar o token antes de iniciar a partida.
-        _dataManager.Login(email, password, (player, error) =>
+    private void OnRegister()
+    {
+        if (registerPending) return;
+        string nickname = registerNickname.value.Trim();
+        string username = registerUsername.value.Trim();
+        string password = registerPassword.value;
+        if (string.IsNullOrWhiteSpace(nickname)) { ShowRegisterError("Informe um apelido."); registerNickname.Focus(); return; }
+        if (!ValidUsername(username)) { ShowRegisterError("Use 3–20 caracteres: letras, números, ponto, hífen, @ ou _."); registerUsername.Focus(); return; }
+        if (!ValidPassword(password)) { ShowRegisterError("Use de 8 a 30 caracteres, com maiúscula, minúscula, número e símbolo."); registerPassword.Focus(); return; }
+
+        registerPending = true;
+        registerSubmit.SetEnabled(false);
+        registerBack.SetEnabled(false);
+        registerError.text = "Criando conta Unity...";
+        registerError.style.display = DisplayStyle.Flex;
+        dataManager.SaveData(nickname, username, password, 0, (success, error) =>
         {
-            if (!_loginPending) return;
-            _loginPending = false;
-            _startButton.SetEnabled(true);
-            if (player == null)
-            {
-                _menuManager.PlayErrorSound();
-                _loginError.text = error;
-                _loginError.style.display = DisplayStyle.Flex;
-                return;
-            }
-            Hide();
-            _loginPasswordField.value = "";
-            GameManager.Instance.StartGame(player);
+            registerPending = false;
+            registerSubmit.SetEnabled(true);
+            registerBack.SetEnabled(true);
+            if (!success) { ShowRegisterError(error); return; }
+            registerPassword.value = "";
+            registerContainer.style.display = DisplayStyle.None;
+            loginContainer.style.display = DisplayStyle.Flex;
+            loginUsername.value = username;
+            loginError.text = "Cadastro realizado. Entre com seu usuário e senha.";
+            loginError.style.display = DisplayStyle.Flex;
+            loginPassword.schedule.Execute(() => loginPassword.Focus()).StartingIn(100);
         });
     }
 
-    private void OnRegisterSubmitClicked()
+    private void ShowLoginError(string message)
     {
-        if (_registerPending) return;
-        string name = _registerNameField.value.Trim();
-        string email = _registerEmailField.value.Trim();
-        string password = _registerPasswordField.value;
-
-        if (string.IsNullOrEmpty(name))
-        {
-            _menuManager.PlayErrorSound();
-            _registerError.text = "O nome não pode estar vazio.";
-            _registerError.style.display = DisplayStyle.Flex;
-            _registerNameField.Focus();
-            return;
-        }
-
-        if (string.IsNullOrEmpty(email) || !email.Contains("@"))
-        {
-            _menuManager.PlayErrorSound();
-            _registerError.text = "Informe um e-mail válido.";
-            _registerError.style.display = DisplayStyle.Flex;
-            _registerEmailField.Focus();
-            return;
-        }
-
-        if (string.IsNullOrEmpty(password) || password.Length < 3)
-        {
-            _menuManager.PlayErrorSound();
-            _registerError.text = "A senha deve ter pelo menos 3 caracteres.";
-            _registerError.style.display = DisplayStyle.Flex;
-            _registerPasswordField.Focus();
-            return;
-        }
-
-        _registerPending = true;
-        _registerSubmitButton.SetEnabled(false);
-        _registerBackButton.SetEnabled(false);
-        _registerError.text = "Cadastrando...";
-        _registerError.style.display = DisplayStyle.Flex;
-        // O cadastro também é assíncrono; não mostrar sucesso se o PHP falhar.
-        _dataManager.SaveData(name, email, password, 0, (success, error) =>
-        {
-            _registerPending = false;
-            _registerSubmitButton.SetEnabled(true);
-            _registerBackButton.SetEnabled(true);
-            if (!success)
-            {
-                _menuManager.PlayErrorSound();
-                _registerError.text = error;
-                _registerError.style.display = DisplayStyle.Flex;
-                return;
-            }
-            _dataManager.LoadData();
-            _registerPasswordField.value = "";
-            _registerError.style.display = DisplayStyle.None;
-            _registerContainer.style.display = DisplayStyle.None;
-            _loginContainer.style.display = DisplayStyle.Flex;
-            _loginEmailField.value = email;
-            _loginPasswordField.value = "";
-            _loginError.text = "<color=#70FF70>Cadastro realizado! Digite a senha para entrar.</color>";
-            _loginError.style.display = DisplayStyle.Flex;
-            _loginPasswordField.schedule.Execute(() => _loginPasswordField.Focus()).StartingIn(100);
-        });
+        menuManager.PlayErrorSound();
+        loginError.text = message;
+        loginError.style.display = DisplayStyle.Flex;
     }
 
-    private void OnFieldValueChanged(ChangeEvent<string> evt)
+    private void ShowRegisterError(string message)
     {
-        _loginError.style.display = DisplayStyle.None;
-        _registerError.style.display = DisplayStyle.None;
+        menuManager.PlayErrorSound();
+        registerError.text = message;
+        registerError.style.display = DisplayStyle.Flex;
+    }
+
+    private static bool ValidUsername(string value)
+    {
+        if (value.Length < 3 || value.Length > 20) return false;
+        foreach (char c in value)
+            if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                  c == '.' || c == '-' || c == '@' || c == '_')) return false;
+        return true;
+    }
+
+    private static bool ValidPassword(string value)
+    {
+        if (value.Length < 8 || value.Length > 30) return false;
+        bool lower = false, upper = false, digit = false, symbol = false;
+        foreach (char c in value)
+        {
+            lower |= char.IsLower(c);
+            upper |= char.IsUpper(c);
+            digit |= char.IsDigit(c);
+            symbol |= !char.IsLetterOrDigit(c);
+        }
+        return lower && upper && digit && symbol;
+    }
+
+    private void OnFieldChanged(ChangeEvent<string> evt)
+    {
+        loginError.style.display = DisplayStyle.None;
+        registerError.style.display = DisplayStyle.None;
     }
 }

@@ -432,6 +432,45 @@ public class LocalGameStore
         return result.ToArray();
     }
 
+    /// <summary>
+    /// Monta o Top 10 local pela maior pontuação, no mesmo formato do leaderboard UGS.
+    /// Este método é usado somente quando o modo JSON opcional está ativado.
+    /// </summary>
+    public DataManager.RankingEntry[] BuildScoreRanking()
+    {
+        Dictionary<int, int> bestScoreByPlayer = new Dictionary<int, int>();
+        foreach (MatchRecord match in _db.partidas)
+        {
+            if (!bestScoreByPlayer.TryGetValue(match.jogador_id, out int current) || match.pontuacao > current)
+                bestScoreByPlayer[match.jogador_id] = match.pontuacao;
+        }
+
+        var ordered = bestScoreByPlayer
+            .Select(pair => new
+            {
+                Player = _db.jogadores.FirstOrDefault(player => player.id == pair.Key),
+                Score = pair.Value
+            })
+            .Where(entry => entry.Player != null)
+            .OrderByDescending(entry => entry.Score)
+            .ThenBy(entry => entry.Player.name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        List<DataManager.RankingEntry> result = new List<DataManager.RankingEntry>();
+        for (int i = 0; i < ordered.Count && result.Count < RankingSize; i++)
+        {
+            bool tiedWithPrevious = i > 0 && ordered[i].Score == ordered[i - 1].Score;
+            result.Add(new DataManager.RankingEntry
+            {
+                jogador_id = ordered[i].Player.id,
+                jogador_nome = ordered[i].Player.name,
+                score = ordered[i].Score,
+                posicao = tiedWithPrevious ? result[i - 1].posicao : i + 1
+            });
+        }
+        return result.ToArray();
+    }
+
     // ========================================================================
     // FUNÇÕES AUXILIARES
     // ========================================================================
