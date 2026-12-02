@@ -17,7 +17,7 @@ O ID do projeto e a configuração dos serviços pertencem ao Dashboard da equip
 
 ## Pontuação
 
-Cada eliminação vale 100 pontos. Uma vitória também recebe um bônus igual aos segundos restantes no limite de 180 segundos, arredondado para o inteiro mais próximo. O jogo envia o resultado de cada partida ao Leaderboards. Com a estratégia `keepBest`, o serviço mantém a maior pontuação de cada ID de jogador.
+Cada eliminação vale 100 pontos. Em caso de vitória, o jogador também recebe 500 pontos fixos e um bônus variável igual ao tempo restante, arredondado para o inteiro mais próximo. O jogo envia a pontuação de cada partida ao Leaderboards. Com a estratégia `Best Score`, o serviço mantém a maior pontuação de cada ID de jogador.
 
 ## Login e nome exibido
 

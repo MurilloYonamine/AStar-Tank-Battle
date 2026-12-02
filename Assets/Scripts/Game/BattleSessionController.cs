@@ -22,8 +22,9 @@
  * Depois do resultado, é possível jogar novamente ou voltar ao menu.
  *
  * PONTUAÇÃO E PLACAR
- * Cada eliminação vale 100 pontos. A vitória acrescenta um bônus conforme os
- * segundos restantes. Unity Leaderboards ordena da maior para a menor pontuação,
+ * Cada eliminação vale 100 pontos. A vitória acrescenta 500 pontos fixos e também
+ * um bônus variável conforme os segundos restantes. Unity Leaderboards ordena
+ * da maior para a menor pontuação,
  * mantém o melhor resultado de cada jogador e exibe o Top 10; empates ocupam a
  * mesma posição. O ID configurado no DataManager é UmaTank_Score. Derrotas e
  * empates também enviam a pontuação alcançada.
@@ -965,7 +966,10 @@ public sealed class BattleSessionController : MonoBehaviour
         int speedBonus = roundOutcome == "vitoria"
             ? Mathf.RoundToInt(Mathf.Max(0f, 180f - (float)roundDurationSeconds))
             : 0;
-        return enemiesKilled * 100 + speedBonus;
+        int victoryBonus = roundOutcome == "vitoria"
+            ? 500
+            : 0;
+        return enemiesKilled * 100 + victoryBonus + speedBonus;
     }
 
     private void StopRoundResult()

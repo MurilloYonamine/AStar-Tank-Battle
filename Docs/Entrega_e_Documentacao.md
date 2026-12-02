@@ -4,7 +4,7 @@ Esta versão da atividade usa **Unity Authentication** e **Unity Leaderboards**.
 
 O jogo oferece login como convidado ou com usuário e senha. O Unity Player ID e o apelido identificam o jogador; o leaderboard registra sua maior pontuação.
 
-O objetivo é eliminar dez inimigos em até três minutos. Cada eliminação vale 100 pontos e a vitória dá um bônus conforme os segundos restantes. O leaderboard ordena da maior para a menor pontuação e mantém a melhor marca de cada jogador.
+O objetivo é eliminar dez inimigos em até três minutos. Cada eliminação vale 100 pontos. Nas vitórias, o jogador recebe um bônus fixo de 500 pontos e outro bônus calculado com base no tempo restante. O leaderboard ordena da maior para a menor pontuação e mantém a melhor marca de cada jogador.
 
 ## Onde encontrar as explicações
 
